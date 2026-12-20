@@ -1,0 +1,28 @@
+# INTENTIONALLY INSECURE Kubernetes manifest for the IaC scanners. Never apply it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: storefront
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: storefront } }
+  template:
+    metadata: { labels: { app: storefront } }
+    spec:
+      hostNetwork: true
+      hostPID: true
+      containers:
+        - name: storefront
+          image: labshop/storefront:latest
+          securityContext:
+            privileged: true
+            runAsUser: 0
+            allowPrivilegeEscalation: true
+          env:
+            - name: DB_PASSWORD
+              value: "Sup3rS3cret!"
+          volumeMounts:
+            - { name: host, mountPath: /host }
+      volumes:
+        - name: host
+          hostPath: { path: / }

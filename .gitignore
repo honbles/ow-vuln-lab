@@ -1,0 +1,8 @@
+node_modules/
+.venv/
+*.db
+target/
+bin/
+obj/
+services/orders-go/orders-go
+.lab/

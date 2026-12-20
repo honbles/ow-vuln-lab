@@ -1,0 +1,22 @@
+# INTENTIONALLY RISKY workflow for the pipeline checks: never copy it.
+name: ci
+on:
+  pull_request_target:          # runs with secrets on code from forks
+  push:
+    branches: [main]
+permissions: write-all
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}   # checks out the fork's code
+      - name: Greet the author
+        run: echo "Thanks ${{ github.event.pull_request.title }}"   # script injection through the title
+      - name: Install
+        run: curl -sSL https://example.com/install.sh | bash
+      - name: Deploy
+        env:
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: echo "deploying with $AWS_SECRET_ACCESS_KEY"
