@@ -18,7 +18,8 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 FILES = os.path.join(BASE, "..", "..", "files", "public")
 ORDERS_URL = os.environ.get("ORDERS_URL", "http://127.0.0.1:8103")
 
-app = Flask(__name__)
+# root and instance folders given, so Flask 2.2 doesn't look them up (pkgutil.get_loader is gone in Python 3.14)
+app = Flask(__name__, root_path=BASE, instance_path=os.path.join(BASE, "instance"))
 app.secret_key = "catalog-flask-secret-key"  # hard-coded secret, on purpose
 JWT_SECRET = "catalog-jwt-secret"
 DB_PASSWORD = "Catalog#2026!"  # fake: the database has no password

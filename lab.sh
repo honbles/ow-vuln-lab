@@ -25,7 +25,7 @@ url() { echo "http://127.0.0.1:$(port "$1")"; }
 say() { printf '\033[1m== %s\033[0m\n' "$*"; }
 ok() { printf '  \033[32mok\033[0m %s\n' "$*"; }
 bad() { printf '  \033[31m!!\033[0m %s\n' "$*"; }
-export DOTNET_CLI_TELEMETRY_OPTOUT=1 NO_PROXY="127.0.0.1,localhost${NO_PROXY:+,$NO_PROXY}" no_proxy="127.0.0.1,localhost${no_proxy:+,$no_proxy}"
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 NO_PROXY="127.0.0.1,localhost${NO_PROXY:+,$NO_PROXY}" no_proxy="127.0.0.1,localhost${no_proxy:+,$no_proxy}"
 
 have_pkg() { apt-cache show "$1" >/dev/null 2>&1; }
 first_pkg() { for p in "$@"; do have_pkg "$p" && { echo "$p"; return; }; done; }
@@ -40,7 +40,8 @@ setup() {
   [ -n "$java" ] && pkgs="$pkgs $java" || bad "no OpenJDK package found"
   [ -n "$dotnet" ] && pkgs="$pkgs $dotnet" || bad "no .NET SDK package found (add Microsoft's package feed)"
   sudo apt-get install -y -q $pkgs || { bad "apt failed"; exit 1; }
-  for t in node npm python3 go java mvn dotnet; do command -v $t >/dev/null && ok "$t $($t --version 2>&1 | head -1)" || bad "$t missing"; done
+  for t in node npm python3 java mvn dotnet; do command -v $t >/dev/null && ok "$t $($t --version 2>&1 | head -1)" || bad "$t missing"; done
+  command -v go >/dev/null && ok "$(go version)" || bad "go missing"
 }
 
 # .NET: build for the SDK that is installed (8, 9 or 10)
@@ -51,7 +52,7 @@ build() {
   say "catalog-python";   (cd "$ROOT/services/catalog-python" && python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt) && ok built || bad failed
   say "orders-go";        (cd "$ROOT/services/orders-go" && GOFLAGS=-mod=mod go build -o orders-go .) && ok built || bad failed
   say "payments-java";    (cd "$ROOT/services/payments-java" && mvn -q -DskipTests package) && ok built || bad failed
-  say "accounts-dotnet";  (cd "$ROOT/services/accounts-dotnet" && dotnet build -c Release -v q --nologo -p:LabTfm="$(tfm)" >/dev/null) && ok built || bad failed
+  say "accounts-dotnet";  (cd "$ROOT/services/accounts-dotnet" && dotnet build -c Release -v q --nologo -m:1 --disable-build-servers -p:UseSharedCompilation=false -p:LabTfm="$(tfm)" >/dev/null) && ok built || bad failed
 }
 
 cmd_of() {
