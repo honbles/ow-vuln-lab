@@ -9,8 +9,8 @@ Five small services make one shop, one service per language. A purchase crosses 
 | storefront-node | Node.js, Express | 8101 | the shop's pages; `POST /checkout` starts a purchase |
 | catalog-python | Python, Flask | 8102 | products and prices |
 | orders-go | Go, net/http | 8103 | records the order |
-| payments-java | Java 17, Spring Boot | 8104 | takes the card payment |
-| accounts-dotnet | C#, ASP.NET Core 8 | 8105 | notifies the customer |
+| payments-java | Java 17+, Spring Boot | 8104 | takes the card payment |
+| accounts-dotnet | C#, ASP.NET Core 8 or later | 8105 | notifies the customer |
 
 Each service keeps its own SQLite database, next to its code.
 
@@ -19,7 +19,7 @@ Each service keeps its own SQLite database, next to its code.
 ## Run it (Ubuntu, WSL or a VM, no Docker)
 
 ```
-./lab.sh setup      # installs Node, Python, Go, Java 17 + Maven, .NET 8 (sudo)
+./lab.sh setup      # installs Node, Python, Go, Java + Maven and .NET, as your Ubuntu offers them (sudo)
 ./lab.sh build
 ./lab.sh start      # 127.0.0.1:8101-8105; from Windows with WSL: http://localhost:8101
 ./lab.sh checkout   # one purchase through all five services

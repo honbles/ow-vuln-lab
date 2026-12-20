@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <!-- accounts-dotnet: customer accounts and notices for the lab shop. INTENTIONALLY VULNERABLE; never expose it. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <!-- lab.sh builds for the installed SDK: -p:LabTfm=net10.0 -->
+    <LabTfm Condition="'$(LabTfm)' == ''">net8.0</LabTfm>
+    <TargetFramework>$(LabTfm)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>

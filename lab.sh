@@ -27,20 +27,31 @@ ok() { printf '  \033[32mok\033[0m %s\n' "$*"; }
 bad() { printf '  \033[31m!!\033[0m %s\n' "$*"; }
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 NO_PROXY="127.0.0.1,localhost${NO_PROXY:+,$NO_PROXY}" no_proxy="127.0.0.1,localhost${no_proxy:+,$no_proxy}"
 
+have_pkg() { apt-cache show "$1" >/dev/null 2>&1; }
+first_pkg() { for p in "$@"; do have_pkg "$p" && { echo "$p"; return; }; done; }
+
 setup() {
   say "Installing runtimes (sudo)"
   sudo apt-get update -q
-  sudo apt-get install -y -q curl git build-essential iputils-ping python3 python3-venv nodejs npm golang-go openjdk-17-jdk-headless maven dotnet-sdk-8.0 \
-    || { bad "apt failed: on Ubuntu 22.04 add Microsoft's package feed for dotnet-sdk-8.0 first"; exit 1; }
+  local pkgs="curl git build-essential iputils-ping python3 python3-venv golang-go maven"
+  command -v node >/dev/null || pkgs="$pkgs nodejs npm"                   # keep a Node that is already installed
+  local java; java=$(first_pkg openjdk-17-jdk-headless openjdk-21-jdk-headless openjdk-25-jdk-headless)
+  local dotnet; dotnet=$(first_pkg dotnet-sdk-8.0 dotnet-sdk-9.0 dotnet-sdk-10.0)
+  [ -n "$java" ] && pkgs="$pkgs $java" || bad "no OpenJDK package found"
+  [ -n "$dotnet" ] && pkgs="$pkgs $dotnet" || bad "no .NET SDK package found (add Microsoft's package feed)"
+  sudo apt-get install -y -q $pkgs || { bad "apt failed"; exit 1; }
   for t in node npm python3 go java mvn dotnet; do command -v $t >/dev/null && ok "$t $($t --version 2>&1 | head -1)" || bad "$t missing"; done
 }
+
+# .NET: build for the SDK that is installed (8, 9 or 10)
+tfm() { echo "net$(dotnet --version 2>/dev/null | cut -d. -f1).0"; }
 
 build() {
   say "storefront-node";  (cd "$ROOT/services/storefront-node" && npm install --no-audit --no-fund >/dev/null) && ok built || bad failed
   say "catalog-python";   (cd "$ROOT/services/catalog-python" && python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt) && ok built || bad failed
   say "orders-go";        (cd "$ROOT/services/orders-go" && GOFLAGS=-mod=mod go build -o orders-go .) && ok built || bad failed
   say "payments-java";    (cd "$ROOT/services/payments-java" && mvn -q -DskipTests package) && ok built || bad failed
-  say "accounts-dotnet";  (cd "$ROOT/services/accounts-dotnet" && dotnet build -c Release -v q --nologo >/dev/null) && ok built || bad failed
+  say "accounts-dotnet";  (cd "$ROOT/services/accounts-dotnet" && dotnet build -c Release -v q --nologo -p:LabTfm="$(tfm)" >/dev/null) && ok built || bad failed
 }
 
 cmd_of() {
@@ -49,7 +60,7 @@ cmd_of() {
     catalog-python)  echo ".venv/bin/python app.py" ;;
     orders-go)       echo "./orders-go" ;;
     payments-java)   echo "java -jar target/payments-java-1.0.0.jar" ;;
-    accounts-dotnet) echo "dotnet bin/Release/net8.0/accounts-dotnet.dll" ;;
+    accounts-dotnet) echo "dotnet bin/Release/$(tfm)/accounts-dotnet.dll" ;;
   esac
 }
 
