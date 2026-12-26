@@ -10,7 +10,7 @@ const jwt = require('jsonwebtoken')
 const crypto = require('crypto')
 const fs = require('fs')
 const path = require('path')
-const { exec } = require('child_process')
+const { execFile } = require('child_process')
 const Database = require('better-sqlite3')
 const config = require('./config')
 
@@ -89,12 +89,60 @@ app.get('/fetch', async (req, res) => {
 
 // Command injection: host goes straight into a shell command.
 app.get('/ping', (req, res) => {
-  exec('ping -c 1 ' + (req.query.host || '127.0.0.1'), { timeout: 10000 }, (_e, out, err) => res.type('text/plain').send(out + err))
+  const host = String(req.query.host || '127.0.0.1')
+  if (!/^[A-Za-z0-9.:-]{1,253}$/.test(host) || host.startsWith('-')) {
+    return res.status(400).type('text/plain').send('invalid host')
+  }
+  execFile('ping', ['-c', '1', host], { timeout: 10000 }, (_e, out, err) => res.type('text/plain').send(String(out || '') + String(err || '')))
 })
 
 // Code injection: a "price formula" is evaluated.
+// Safe arithmetic evaluator: numbers, + - * / %, unary signs and parentheses only.
+function evalArithmetic (input) {
+  const src = String(input)
+  if (src.length > 200) throw new Error('expression too long')
+  const tokens = src.match(/\d+(?:\.\d+)?|[-+*/%()]|\S/g) || []
+  let i = 0
+  const peek = () => tokens[i]
+  const next = () => tokens[i++]
+  function primary () {
+    const t = next()
+    if (t === undefined) throw new Error('unexpected end of expression')
+    if (t === '(') {
+      const v = expr()
+      if (next() !== ')') throw new Error('missing )')
+      return v
+    }
+    if (t === '-') return -primary()
+    if (t === '+') return +primary()
+    if (/^\d/.test(t)) return Number(t)
+    throw new Error('unexpected token ' + t)
+  }
+  function term () {
+    let v = primary()
+    while (peek() === '*' || peek() === '/' || peek() === '%') {
+      const op = next()
+      const r = primary()
+      v = op === '*' ? v * r : op === '/' ? v / r : v % r
+    }
+    return v
+  }
+  function expr () {
+    let v = term()
+    while (peek() === '+' || peek() === '-') {
+      const op = next()
+      const r = term()
+      v = op === '+' ? v + r : v - r
+    }
+    return v
+  }
+  const result = expr()
+  if (i !== tokens.length) throw new Error('unexpected token ' + tokens[i])
+  return result
+}
+
 app.get('/calc', (req, res) => {
-  try { res.json({ result: eval(String(req.query.expr || '1+1')) }) } catch (e) { res.status(400).json({ error: e.message }) }
+  try { res.json({ result: evalArithmetic(String(req.query.expr || '1+1')) }) } catch (e) { res.status(400).json({ error: e.message }) }
 })
 
 // Prototype pollution: profile fields arrive as paths and values (lodash 4.17.15 zipObjectDeep, CVE-2020-8203).
