@@ -44,9 +44,9 @@ app.get('/health', (_req, res) => res.json({ ok: true, service: 'storefront-node
 // SQL injection: the user name and password are pasted into the query.
 app.post('/login', (req, res) => {
   const { username = '', password = '' } = req.body
-  const sql = "SELECT id, username, role FROM users WHERE username = '" + username + "' AND password = '" + md5(password) + "'"
+  const sql = 'SELECT id, username, role FROM users WHERE username = ? AND password = ?'
   let user
-  try { user = db.prepare(sql).get() } catch (e) { return res.status(500).send(page('Error', `<pre>${e.message}\n${sql}</pre>`)) }
+  try { user = db.prepare(sql).get(username, md5(password)) } catch (e) { return res.status(500).send(page('Error', `<pre>${e.message}\n${sql}</pre>`)) }
   if (!user) return res.status(401).send(page('Sign in failed', '<p>Wrong user name or password.</p>'))
   // JWT signed with a hard-coded secret, no expiry
   const token = jwt.sign({ id: user.id, username: user.username, role: user.role }, config.jwtSecret)
@@ -59,7 +59,8 @@ app.get('/search', (req, res) => {
   const q = String(req.query.q || '')
   let rows = []
   try {
-    rows = db.prepare("SELECT id, product, body FROM reviews WHERE product LIKE '%" + q + "%' OR body LIKE '%" + q + "%'").all()
+    const like = '%' + q + '%'
+    rows = db.prepare('SELECT id, product, body FROM reviews WHERE product LIKE ? OR body LIKE ?').all(like, like)
   } catch (e) { return res.status(500).send(page('Error', `<pre>${e.message}</pre>`)) }
   res.send(page(`Results for ${q}`, rows.map(r => `<p><b>${r.product}</b>: ${r.body}</p>`).join('') || '<p>Nothing found.</p>'))
 })

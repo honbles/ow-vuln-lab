@@ -65,9 +65,9 @@ public class PaymentsApp {
     /** SQL injection: the values are concatenated into the query. */
     @PostMapping("/login")
     public ResponseEntity<Map<String, Object>> login(@RequestBody Map<String, String> body) {
-        String sql = "SELECT id, username FROM users WHERE username = '" + body.getOrDefault("username", "")
-                + "' AND password = '" + md5(body.getOrDefault("password", "")) + "'";
-        List<Map<String, Object>> rows = jdbc.queryForList(sql);
+        String sql = "SELECT id, username FROM users WHERE username = ? AND password = ?";
+        List<Map<String, Object>> rows = jdbc.queryForList(sql, body.getOrDefault("username", ""),
+                md5(body.getOrDefault("password", "")));
         if (rows.isEmpty()) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "invalid credentials"));
         return ResponseEntity.ok(Map.of("user", rows.get(0)));
     }
@@ -75,7 +75,7 @@ public class PaymentsApp {
     /** SQL injection through the status filter. */
     @GetMapping("/payments")
     public List<Map<String, Object>> payments(@RequestParam(defaultValue = "paid") String status) {
-        return jdbc.queryForList("SELECT id, order_id, amount, status FROM payments WHERE status = '" + status + "'");
+        return jdbc.queryForList("SELECT id, order_id, amount, status FROM payments WHERE status = ?", status);
     }
 
     /** XML external entities: invoices are parsed with the defaults. */
@@ -117,7 +117,10 @@ public class PaymentsApp {
     /** Command injection: the host goes into a shell. */
     @GetMapping("/ping")
     public String ping(@RequestParam(defaultValue = "127.0.0.1") String host) throws Exception {
-        Process p = new ProcessBuilder("sh", "-c", "ping -c 1 " + host).redirectErrorStream(true).start();
+        if (!host.matches("[A-Za-z0-9][A-Za-z0-9.:-]{0,253}")) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid host");
+        }
+        Process p = new ProcessBuilder("ping", "-c", "1", host).redirectErrorStream(true).start();
         return new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
     }
 

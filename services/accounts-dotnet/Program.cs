@@ -39,7 +39,9 @@ app.MapPost("/login", (LoginBody b) =>
 {
     using var c = Db();
     var cmd = c.CreateCommand();
-    cmd.CommandText = $"SELECT id, username FROM accounts WHERE username = '{b.Username}' AND password = '{Sha1(b.Password ?? "")}'";
+    cmd.CommandText = "SELECT id, username FROM accounts WHERE username = $u AND password = $p";
+    cmd.Parameters.AddWithValue("$u", b.Username ?? "");
+    cmd.Parameters.AddWithValue("$p", Sha1(b.Password ?? ""));
     using var r = cmd.ExecuteReader();
     return r.Read() ? Results.Json(new { id = r.GetInt64(0), username = r.GetString(1), jwtKey })
                     : Results.Json(new { error = "invalid credentials" }, statusCode: 401);
@@ -50,7 +52,8 @@ app.MapGet("/accounts", (string? username) =>
 {
     using var c = Db();
     var cmd = c.CreateCommand();
-    cmd.CommandText = "SELECT * FROM accounts WHERE username LIKE '%" + username + "%'";
+    cmd.CommandText = "SELECT * FROM accounts WHERE username LIKE '%' || $u || '%'";
+    cmd.Parameters.AddWithValue("$u", username ?? "");
     using var r = cmd.ExecuteReader();
     var rows = new List<Dictionary<string, object>>();
     while (r.Read()) rows.Add(Enumerable.Range(0, r.FieldCount).ToDictionary(r.GetName, r.GetValue));
@@ -77,7 +80,13 @@ app.MapGet("/fetch", async (string url) => Results.Text(await http.GetStringAsyn
 // Command injection: the host goes into a shell.
 app.MapGet("/ping", (string? host) =>
 {
-    var p = Process.Start(new ProcessStartInfo("/bin/sh", "-c \"ping -c 1 " + host + "\"") { RedirectStandardOutput = true })!;
+    if (host is null || !System.Text.RegularExpressions.Regex.IsMatch(host, @"^[A-Za-z0-9][A-Za-z0-9.:-]{0,253}\z"))
+        return Results.BadRequest("invalid host");
+    var psi = new ProcessStartInfo("ping") { RedirectStandardOutput = true, UseShellExecute = false };
+    psi.ArgumentList.Add("-c");
+    psi.ArgumentList.Add("1");
+    psi.ArgumentList.Add(host);
+    var p = Process.Start(psi)!;
     var o = p.StandardOutput.ReadToEnd(); p.WaitForExit();
     return Results.Text(o);
 });

@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"time"
 
 	jwt "github.com/dgrijalva/jwt-go"
@@ -83,7 +84,7 @@ func login(w http.ResponseWriter, r *http.Request) {
 
 // SQL injection through the customer filter.
 func listOrders(w http.ResponseWriter, r *http.Request) {
-	rows, err := db.Query("SELECT id, product, qty, amount FROM orders WHERE customer = '" + r.URL.Query().Get("customer") + "'")
+	rows, err := db.Query("SELECT id, product, qty, amount FROM orders WHERE customer = ?", r.URL.Query().Get("customer"))
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
@@ -130,8 +131,15 @@ func fetch(w http.ResponseWriter, r *http.Request) {
 }
 
 // Command injection: the host goes into a shell.
+var hostPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.:-]{0,253}$`)
+
 func ping(w http.ResponseWriter, r *http.Request) {
-	out, _ := exec.Command("sh", "-c", "ping -c 1 "+r.URL.Query().Get("host")).CombinedOutput()
+	host := r.URL.Query().Get("host")
+	if !hostPattern.MatchString(host) {
+		http.Error(w, "invalid host", 400)
+		return
+	}
+	out, _ := exec.Command("ping", "-c", "1", host).CombinedOutput()
 	w.Write(out)
 }
 
