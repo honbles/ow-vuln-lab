@@ -64,7 +64,7 @@ app.MapGet("/welcome", (string? name) => Results.Content($"<h1>Welcome back, {na
 app.MapPost("/api/import", async (HttpRequest req) =>
 {
     var json = await new StreamReader(req.Body).ReadToEndAsync();
-    var obj = JsonConvert.DeserializeObject(json, new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.All });
+    var obj = JsonConvert.DeserializeObject(json, new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.None });
     return Results.Json(new { imported = obj?.GetType().FullName });
 });
 
