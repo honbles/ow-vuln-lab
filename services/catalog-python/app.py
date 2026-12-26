@@ -7,6 +7,7 @@ import base64
 import hashlib
 import os
 import pickle
+import re
 import sqlite3
 import subprocess
 
@@ -54,9 +55,8 @@ def login():
     """SQL injection: the values are formatted into the query."""
     body = request.get_json(silent=True) or request.form
     user, pw = body.get("username", ""), body.get("password", "")
-    sql = "SELECT id, username, role FROM users WHERE username = '%s' AND password = '%s'" % (
-        user, hashlib.md5(pw.encode()).hexdigest())
-    row = db().execute(sql).fetchone()
+    sql = "SELECT id, username, role FROM users WHERE username = ? AND password = ?"
+    row = db().execute(sql, (user, hashlib.md5(pw.encode()).hexdigest())).fetchone()
     if not row:
         return jsonify(error="invalid credentials"), 401
     return jsonify(token=jwt.encode({"id": row["id"], "role": row["role"]}, JWT_SECRET, algorithm="HS256").decode())
@@ -67,13 +67,15 @@ def products():
     """SQL injection through the sort order and the search."""
     q = request.args.get("q", "")
     order = request.args.get("sort", "name")
-    rows = db().execute(f"SELECT * FROM products WHERE name LIKE '%{q}%' ORDER BY {order}").fetchall()
+    if order not in ("id", "name", "price", "description"):
+        order = "name"
+    rows = db().execute("SELECT * FROM products WHERE name LIKE ? ORDER BY " + order, ("%" + q + "%",)).fetchall()
     return jsonify([dict(r) for r in rows])
 
 
 @app.get("/products/<pid>")
 def product(pid):
-    row = db().execute("SELECT * FROM products WHERE id = " + pid).fetchone()
+    row = db().execute("SELECT * FROM products WHERE id = ?", (pid,)).fetchone()
     return jsonify(dict(row) if row else {})
 
 
@@ -81,7 +83,7 @@ def product(pid):
 def hello():
     """Server-side template injection: the name becomes part of the template."""
     name = request.args.get("name", "guest")
-    return render_template_string("<h1>Hello " + name + "</h1>")
+    return render_template_string("<h1>Hello {{ name }}</h1>", name=name)
 
 
 @app.get("/cart")
@@ -109,7 +111,10 @@ def fetch():
 @app.get("/ping")
 def ping():
     """Command injection: the host goes into a shell."""
-    out = subprocess.run("ping -c 1 " + request.args.get("host", "127.0.0.1"), shell=True,
+    host = request.args.get("host", "127.0.0.1")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.:-]{0,253}", host):
+        return "invalid host", 400, {"Content-Type": "text/plain"}
+    out = subprocess.run(["ping", "-c", "1", host], shell=False,
                          capture_output=True, text=True, timeout=10)
     return out.stdout + out.stderr, 200, {"Content-Type": "text/plain"}
 
