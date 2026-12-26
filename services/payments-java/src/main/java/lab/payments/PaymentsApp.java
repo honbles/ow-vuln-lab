@@ -2,6 +2,7 @@ package lab.payments;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -39,6 +40,12 @@ public class PaymentsApp {
     // Hard-coded key for card numbers, DES in ECB mode: weak on purpose. FAKE.
     private static final String CARD_KEY = "LabKey01";
     private static final Path FILES = Paths.get(System.getProperty("user.dir"), "..", "..", "files", "public");
+    // Allow-list for /restore: only plain value types may be deserialized; everything else is rejected.
+    private static final ObjectInputFilter RESTORE_FILTER = ObjectInputFilter.Config.createFilter(
+            "maxdepth=10;maxrefs=1000;maxarray=10000;maxbytes=65536;"
+            + "java.lang.String;java.lang.Number;java.lang.Integer;java.lang.Long;java.lang.Double;"
+            + "java.lang.Float;java.lang.Short;java.lang.Byte;java.lang.Boolean;java.math.BigDecimal;java.math.BigInteger;"
+            + "java.util.HashMap;java.util.ArrayList;!*");
 
     private final JdbcTemplate jdbc;
     private final RestTemplate http = new RestTemplate();
@@ -90,6 +97,7 @@ public class PaymentsApp {
     @PostMapping("/restore")
     public Map<String, Object> restore(@RequestBody String b64) throws Exception {
         try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(b64.trim())))) {
+            in.setObjectInputFilter(RESTORE_FILTER);
             return Map.of("restored", String.valueOf(in.readObject()));
         }
     }

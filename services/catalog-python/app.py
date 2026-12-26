@@ -5,8 +5,8 @@ Calls: POST /api/checkout -> orders-go /api/orders
 """
 import base64
 import hashlib
+import json
 import os
-import pickle
 import sqlite3
 import subprocess
 
@@ -86,11 +86,17 @@ def hello():
 
 @app.get("/cart")
 def cart():
-    """Insecure deserialisation: the cart cookie is unpickled."""
+    """The cart cookie is base64-encoded JSON (a list of items)."""
     raw = request.cookies.get("cart")
     if not raw:
         return jsonify(items=[])
-    return jsonify(items=pickle.loads(base64.b64decode(raw)))
+    try:
+        items = json.loads(base64.b64decode(raw))
+    except (ValueError, TypeError):
+        return jsonify(error="invalid cart"), 400
+    if not isinstance(items, list):
+        return jsonify(error="invalid cart"), 400
+    return jsonify(items=items)
 
 
 @app.get("/files")
